@@ -16,7 +16,7 @@ const pool = new Pool({
     : false
 });
 
-// Home route
+// Home
 app.get("/", (req, res) => {
   res.json({
     message: "Smart Local Finder Backend is Running!",
@@ -24,7 +24,7 @@ app.get("/", (req, res) => {
   });
 });
 
-// Database connection test
+// Database Test
 app.get("/db-test", async (req, res) => {
   try {
     const result = await pool.query("SELECT NOW()");
@@ -33,14 +33,12 @@ app.get("/db-test", async (req, res) => {
       time: result.rows[0].now
     });
   } catch (error) {
-    console.error("Database Error:", error.message);
-    res.status(500).json({
-      message: "Database Connection Failed"
-    });
+    console.error(error.message);
+    res.status(500).json({ message: "Database Error" });
   }
 });
 
-// Create shops table
+// Create Shops Table
 app.get("/setup", async (req, res) => {
   try {
     await pool.query(`
@@ -54,15 +52,61 @@ app.get("/setup", async (req, res) => {
       )
     `);
 
-    res.json({ message: "Shops Table Created Successfully!" });
+    res.json({ message: "Shops Table Ready!" });
+  } catch (error) {
+    res.status(500).json({ message: "Setup Failed" });
+  }
+});
+
+// Register Shop
+app.post("/shops", async (req, res) => {
+  try {
+    const { shop_name, owner_name, phone, address } = req.body;
+
+    if (!shop_name || !phone || !address) {
+      return res.status(400).json({
+        message: "Shop name, phone and address are required"
+      });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO shops
+       (shop_name, owner_name, phone, address)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, shop_name, owner_name, phone, address`,
+      [shop_name, owner_name || null, phone, address]
+    );
+
+    res.status(201).json({
+      message: "Shop Registered Successfully!",
+      shop: result.rows[0]
+    });
+
   } catch (error) {
     console.error(error.message);
-    res.status(500).json({ message: "Setup Failed" });
+    res.status(500).json({ message: "Registration Failed" });
+  }
+});
+
+// Get All Shops
+app.get("/shops", async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT * FROM shops ORDER BY id DESC"
+    );
+
+    res.json({
+      total: result.rows.length,
+      shops: result.rows
+    });
+
+  } catch (error) {
+    res.status(500).json({ message: "Unable to load shops" });
   }
 });
 
 const PORT = process.env.PORT || 10000;
 
 app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+  console.log("Smart Local Finder running on port " + PORT);
 });

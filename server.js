@@ -5,10 +5,13 @@ const { Pool } = require("pg");
 require("dotenv").config();
 
 const app = express();
+const PORT = process.env.PORT || 10000;
 
+// Middleware
 app.use(cors());
 app.use(express.json());
 
+// PostgreSQL connection
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_URL
@@ -16,29 +19,33 @@ const pool = new Pool({
     : false
 });
 
-// Home
+// Home API
 app.get("/", (req, res) => {
   res.json({
     message: "Smart Local Finder Backend is Running!",
-    status: "ok"
+    status: "ok",
+    version: "2.0"
   });
 });
 
-// Database Test
+// Database test
 app.get("/db-test", async (req, res) => {
   try {
     const result = await pool.query("SELECT NOW()");
     res.json({
-      message: "Database Connected Successfully!",
+      status: "success",
+      database: "Connected",
       time: result.rows[0].now
     });
   } catch (error) {
-    console.error(error.message);
-    res.status(500).json({ message: "Database Error" });
+    res.status(500).json({
+      status: "error",
+      message: error.message
+    });
   }
 });
 
-// Create Shops Table
+// Create database table
 app.get("/setup", async (req, res) => {
   try {
     await pool.query(`
@@ -46,25 +53,37 @@ app.get("/setup", async (req, res) => {
         id SERIAL PRIMARY KEY,
         shop_name VARCHAR(150) NOT NULL,
         owner_name VARCHAR(150),
-        phone VARCHAR(20),
-        address TEXT,
+        phone VARCHAR(20) NOT NULL,
+        address TEXT NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
 
-    res.json({ message: "Shops Table Ready!" });
+    res.json({
+      status: "success",
+      message: "Shops table created successfully"
+    });
   } catch (error) {
-    res.status(500).json({ message: "Setup Failed" });
+    res.status(500).json({
+      status: "error",
+      message: error.message
+    });
   }
 });
 
-// Register Shop
+// Register new shop
 app.post("/shops", async (req, res) => {
   try {
-    const { shop_name, owner_name, phone, address } = req.body;
+    const {
+      shop_name,
+      owner_name,
+      phone,
+      address
+    } = req.body;
 
     if (!shop_name || !phone || !address) {
       return res.status(400).json({
+        status: "error",
         message: "Shop name, phone and address are required"
       });
     }
@@ -73,40 +92,53 @@ app.post("/shops", async (req, res) => {
       `INSERT INTO shops
        (shop_name, owner_name, phone, address)
        VALUES ($1, $2, $3, $4)
-       RETURNING id, shop_name, owner_name, phone, address`,
-      [shop_name, owner_name || null, phone, address]
+       RETURNING *`,
+      [
+        shop_name.trim(),
+        owner_name || null,
+        phone.trim(),
+        address.trim()
+      ]
     );
 
     res.status(201).json({
-      message: "Shop Registered Successfully!",
+      status: "success",
+      message: "Shop registered successfully",
       shop: result.rows[0]
     });
 
   } catch (error) {
-    console.error(error.message);
-    res.status(500).json({ message: "Registration Failed" });
+    res.status(500).json({
+      status: "error",
+      message: error.message
+    });
   }
 });
 
-// Get All Shops
+// Get all registered shops
 app.get("/shops", async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT * FROM shops ORDER BY id DESC"
+      "SELECT * FROM shops ORDER BY created_at DESC"
     );
 
     res.json({
-      total: result.rows.length,
+      status: "success",
+      total: result.rowCount,
       shops: result.rows
     });
 
   } catch (error) {
-    res.status(500).json({ message: "Unable to load shops" });
+    res.status(500).json({
+      status: "error",
+      message: error.message
+    });
   }
 });
 
-const PORT = process.env.PORT || 10000;
-
-app.listen(PORT, () => {
-  console.log("Smart Local Finder running on port " + PORT);
+// Start server
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(
+    `Smart Local Finder running on port ${PORT}`
+  );
 });
